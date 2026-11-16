@@ -1,0 +1,10 @@
+{
+  "appId": "id.pantaukos.app",
+  "appName": "Pantau Kos",
+  "webDir": "dist",
+  "android": { "backgroundColor": "#f4f5f4" },
+  "plugins": {
+    "FirebaseAuthentication": { "skipNativeAuth": false, "providers": ["google.com"] },
+    "LocalNotifications": { "smallIcon": "ic_stat_kos", "iconColor": "#1A62E8" }
+  }
+}

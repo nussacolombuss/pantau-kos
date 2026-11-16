@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.keystore
+*.p12
+keystore.base64.txt
+android/app/google-services.json
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/capacitor-cordova-android-plugins/build/
+.DS_Store

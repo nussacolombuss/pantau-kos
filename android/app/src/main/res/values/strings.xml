@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Pantau Kos</string>
+    <string name="title_activity_main">Pantau Kos</string>
+    <string name="package_name">id.pantaukos.app</string>
+    <string name="custom_url_scheme">id.pantaukos.app</string>
+</resources>
