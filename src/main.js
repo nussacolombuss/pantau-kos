@@ -29,7 +29,22 @@ async function save() {
 const kos = (id) => state.kos.find((k) => k.id === id);
 const kamar = (id) => state.kamar.find((k) => k.id === id);
 const penghuni = (id) => state.penghuni.find((p) => p.id === id);
+// Warna tiap kos supaya mudah dibedakan. Urutan bawaan: kos pertama biru, kedua pink, ketiga toska.
+// Sengaja menghindari merah, oranye, hijau tua, dan abu-ungu yang dipakai untuk arti status.
+const WARNA = [
+  ['Biru', '#1a62e8', '#e7effd', '#0f4bbd'], ['Pink', '#d1457a', '#fbe8f0', '#a02a58'], ['Toska', '#0f8f86', '#def4f2', '#0a6b64'],
+  ['Ungu', '#7c4dd8', '#eee8fb', '#5a35b0'], ['Emas', '#b07d0a', '#fbf0d4', '#7d5906'], ['Cokelat', '#8a5a44', '#f3e9e4', '#66402e'],
+];
+const wIdx = (k) => {
+  if (!k) return 0;
+  if (Number.isInteger(k.warna)) return k.warna % WARNA.length;
+  const i = state.kos.indexOf(k);
+  return (i < 0 ? 0 : i) % WARNA.length;
+};
+const kvars = (k) => { const w = WARNA[wIdx(k)]; return `--kc:${w[1]};--kcs:${w[2]};--kci:${w[3]}`; };
+const kdot = (k) => (state.kos.length > 1 && k ? `<i class="kdot" style="${kvars(k)}" aria-hidden="true"></i>` : '');
 const pendek = (k) => (k?.nama || '').replace(/^kos\s+/i, '');
+
 function aktif() {
   const a = state.set.kosAktif;
   if (state.kos.length === 1) return state.kos[0].id;
@@ -78,7 +93,7 @@ let ui = { rekapBulan: L.ym(today()), rekapKos: 'all', riwayatBulan: L.ym(today(
 const back = (label = 'Kembali') => `<div class="nav"><button class="back" data-act="back">${ic('left')}${label}</button></div>`;
 const dock = (path) => `<nav class="dock" aria-label="Menu utama">${[
   ['beranda', 'house', 'Beranda'], ['tagihan', 'receipt', 'Tagihan'], ['kamar', 'door', 'Kamar'], ['menu', 'grid', 'Menu'],
-].map(([p, i, l]) => `<a href="#/${p}" ${p === path ? 'aria-current="page"' : ''}>${ic(i)}<span>${l}</span></a>`).join('')}</nav>`;
+].map(([p, i, l]) => `<a href="#/${p}" ${p === path ? 'aria-current="page"' : ''}><span class="di">${ic(i)}</span><span>${l}</span></a>`).join('')}</nav>`;
 const kepala = (judul) => `<div class="head"><div><p class="sub">${esc(namaAktif())}</p><h1>${judul}</h1></div>${
   state.kos.length > 1 ? `<button class="btn line" data-act="pilihkos">${ic('swap')}Ganti kos</button>` : ''}</div>`;
 
@@ -87,7 +102,7 @@ function barisTagihan(b) {
   const st = b.status;
   return `<div class="bill">
     <div class="rowb"><span class="avatar sm av-${st.kode}" aria-hidden="true">${esc(inisial(b.p.nama))}</span>
-      <div class="who"><span class="nm">${esc(b.p.nama)}</span><span class="st-${st.kode}">${esc(labelKamar(b.p))} · ${esc(kecil(st.teks))}</span></div>
+      <div class="who"><span class="nm">${esc(b.p.nama)}</span><span class="st-${st.kode}">${kdot(kos(b.p.kosId))}${esc(labelKamar(b.p))} · ${esc(kecil(st.teks))}</span></div>
       <span class="amt">${L.rp(b.nominal)}</span></div>
     <div class="btnrow">
       <button class="btn wa" data-act="ingatkan" data-ref="${b.p.id}:${b.k}">${ic('wa')}Ingatkan</button>
@@ -144,7 +159,7 @@ V.beranda = () => {
     <section class="card">
       <div class="row"><span class="iconbox">${ic('door')}</span><div class="grow"><h2>${kosongList.length ? `${kosongList.length} kamar kosong` : 'Semua kamar terisi'}</h2>
         <p class="sub">dari ${rooms.length} kamar</p></div></div>
-      ${kosongList.length ? `<div class="chips">${kosongList.slice(0, 8).map((k) => `<button class="chip-room" data-act="kamar" data-id="${k.id}">Kamar ${k.no}${a === 'all' && state.kos.length > 1 ? ' ' + esc(pendek(kos(k.kosId))) : ''}</button>`).join('')}
+      ${kosongList.length ? `<div class="chips">${kosongList.slice(0, 8).map((k) => `<button class="chip-room" style="${kvars(kos(k.kosId))}" data-act="kamar" data-id="${k.id}">Kamar ${k.no}${a === 'all' && state.kos.length > 1 ? ' ' + esc(pendek(kos(k.kosId))) : ''}</button>`).join('')}
         ${kosongList.length > 8 ? `<a class="btn ghost" href="#/kamar">+${kosongList.length - 8} lagi</a>` : ''}</div>` : ''}
     </section>
   </main>
@@ -170,7 +185,7 @@ V.tagihan = () => {
     ${lunas.length ? `<div class="group"><h3 class="paid">Sudah bayar bulan ini (${lunas.length})</h3><div class="card flush">${tampil.map((x) => {
       const p = penghuni(x.penghuniId);
       return `<div class="bill paid"><span class="avatar sm av-lunas" aria-hidden="true">${esc(inisial(p?.nama))}</span><div class="who"><span class="nm">${esc(p?.nama || 'Penghuni')}</span>
-        <span class="st-lunas">${p ? esc(labelKamar(p)) + ' · ' : ''}dibayar ${L.fmtTglPendek(x.tanggal)} · ${L.rp(x.nominal)}</span></div>
+        <span class="st-lunas">${p ? kdot(kos(p.kosId)) + esc(labelKamar(p)) + ' · ' : ''}dibayar ${L.fmtTglPendek(x.tanggal)} · ${L.rp(x.nominal)}</span></div>
         <button class="btn line" data-act="ubahbayar" data-id="${x.id}">Ubah</button></div>`;
     }).join('')}</div>
     ${lunas.length > 3 ? `<button class="btn ghost full" data-act="lunasSemua">${ui.lunasSemua ? 'Tampilkan sedikit' : `Lihat semua (${lunas.length})`}</button>` : ''}</div>` : ''}
@@ -195,7 +210,7 @@ V.kamar = () => {
     <div class="legend"><div class="lg-kosong">${hitung('kosong')} kosong</div><div class="lg-terisi">${hitung('terisi')} terisi</div><div class="lg-perbaikan">${hitung('perbaikan')} diperbaiki</div></div>
     ${daftarKos.map((k) => {
       const list = L.kamarKos(state, k.id);
-      return `<div class="group">${daftarKos.length > 1 ? `<h3>${esc(k.nama)}</h3>` : ''}
+      return `<div class="group" style="${kvars(k)}">${daftarKos.length > 1 ? `<h3 class="kh"><i class="kdot big"></i>${esc(k.nama)}</h3>` : ''}
         ${list.length ? `<div class="denah">${list.map((r) => {
           const s = L.statusKamar(state, r), p = L.penghuniDi(state, r.id);
           return `<button class="pintu ${s}" data-act="kamar" data-id="${r.id}"><span class="no">${r.no}${tanda(r)}</span>
@@ -262,7 +277,7 @@ V.rekap = () => {
       <span class="big-money">${L.rp(Math.abs(r.untung))}</span><p>Uang masuk ${L.rp(r.masuk)}, uang keluar ${L.rp(r.keluar)}.</p></div>
     ${!r.masuk && !r.keluar ? '<p class="hint">Belum ada catatan uang di bulan ini.</p>' : ''}
     ${k === 'all' && state.kos.length > 1 ? `<div class="card"><h3>Untung per kos</h3>${r.perKos.map((x) =>
-      `<div class="kv"><div><div style="font-weight:700">${esc(x.kos.nama)}</div><div class="sub small">${L.kamarKos(state, x.kos.id).length} kamar</div></div><b class="${x.untung < 0 ? 'neg' : 'pos'}">${L.rp(x.untung)}</b></div>`).join('')}</div>` : ''}
+      `<div class="kv"><div><div style="font-weight:700">${kdot(x.kos)}${esc(x.kos.nama)}</div><div class="sub small">${L.kamarKos(state, x.kos.id).length} kamar</div></div><b class="${x.untung < 0 ? 'neg' : 'pos'}">${L.rp(x.untung)}</b></div>`).join('')}</div>` : ''}
     ${r.masuk ? `<div class="card"><div class="kv"><h3>Uang masuk</h3><b>${L.rp(r.masuk)}</b></div>${r.masukKategori.map(([n, v]) =>
       `<div class="kv"><div><div style="font-weight:700">${esc(n)}</div>${n === 'Sewa' ? `<div class="sub small">${r.jumlahSewa} kali bayar</div>` : ''}</div><b>${L.rp(v)}</b></div>`).join('')}</div>` : ''}
     ${r.keluar ? `<div class="card"><div class="kv"><h3>Uang keluar</h3><b>${L.rp(r.keluar)}</b></div>
@@ -346,16 +361,17 @@ V['penghuni-list'] = () => {
 
 V.lokasi = () => `<main class="page">${back()}<h1>Lokasi kos</h1>
   <p class="hint">Ketuk Ubah untuk ganti nama, alamat, atau jumlah kamar.</p>
-  ${state.kos.map((k) => `<div class="card" style="flex-direction:row;align-items:center"><div class="grow" style="flex:1"><h3>${esc(k.nama)}</h3>
+  ${state.kos.map((k) => `<div class="card kcard" style="flex-direction:row;align-items:center;${kvars(k)}"><div class="grow" style="flex:1"><h3 class="kh"><i class="kdot big"></i>${esc(k.nama)}</h3>
     <p class="sub small">${L.kamarKos(state, k.id).length} kamar, ${L.rp(k.harga)} per bulan${k.alamat ? '<br>' + esc(k.alamat) : ''}</p></div>
     <a class="btn soft" href="#/kos?id=${k.id}">Ubah</a></div>`).join('')}
   <a class="btn big line" href="#/kos">${ic('plus')}Tambah lokasi kos</a>
+  ${state.kos.length < 3 ? `<p class="hint">Punya ${state.kos.length === 1 ? 'kos lain' : 'satu kos lagi'}? Tambahkan di sini. Tiap kos otomatis dapat warna sendiri, dan warnanya bisa diganti lewat tombol Ubah.</p>` : ''}
 </main>`;
 
 V.kos = (q) => {
   const ada = q.id && kos(q.id);
   if (!form._init) {
-    form = { _init: 1, nama: ada?.nama || '', alamat: ada?.alamat || '', harga: ada?.harga || '', jumlah: ada ? L.kamarKos(state, ada.id).length : 10 };
+    form = { _init: 1, nama: ada?.nama || '', alamat: ada?.alamat || '', harga: ada?.harga || '', jumlah: ada ? L.kamarKos(state, ada.id).length : 10, warna: ada ? wIdx(ada) : state.kos.length % WARNA.length };
   }
   const beda = ada ? L.kamarKos(state, ada.id).filter((k) => k.harga).length : 0;
   return `<main class="page form">${back()}
@@ -365,6 +381,9 @@ V.kos = (q) => {
     <div class="group"><h3>Jumlah kamar</h3>
       <div class="stepper"><button data-act="jumlah" data-d="-1" aria-label="Kurangi kamar">${ic('minus')}</button><output id="jumlah">${form.jumlah}</output><button data-act="jumlah" data-d="1" aria-label="Tambah kamar">${ic('plus')}</button></div>
       <p class="hint">Nomor kamar otomatis: Kamar 1 sampai ${form.jumlah}. Kamar yang masih ada penghuninya tidak ikut terhapus.</p></div>
+    <div class="group"><h3>Warna kos</h3>
+      <div class="swatches" role="group" aria-label="Warna kos">${WARNA.map((w, i) => `<button class="sw" style="--kc:${w[1]}" data-act="pilih" data-k="warna" data-v="${i}" aria-pressed="${Number(form.warna) === i}" aria-label="${w[0]}"><span class="swc">${Number(form.warna) === i ? ic('check') : ''}</span><span class="swn">${w[0]}</span></button>`).join('')}</div>
+      <p class="hint">Warna ini dipakai di kamar, tagihan, dan daftar kos, supaya tiap kos mudah dibedakan.</p></div>
     <label class="f">Harga sewa per bulan<input class="input" id="harga" inputmode="numeric" value="${form.harga ? L.rp(form.harga) : ''}" placeholder="Rp0"></label>
     ${ada ? `<p class="hint">${beda ? `${beda} kamar punya harga sendiri. ` : ''}Harga per kamar bisa diubah dengan mengetuk kamarnya di halaman Kamar.</p>` : ''}
     <p class="err" id="err" hidden></p>
@@ -469,7 +488,7 @@ function sheetPilihKos() {
     const rooms = L.kamarKos(state, id), ks = rooms.filter((r) => L.statusKamar(state, r) === 'kosong').length;
     const tg = L.tagihanTerbuka(state, t, 0, id).length;
     const info = `${rooms.length} kamar, ${ks ? ks + ' kosong' : 'semua terisi'}${tg ? `, ${tg} harus ditagih` : ''}`;
-    return `<button class="opt" data-act="setkos" data-id="${id}" aria-pressed="${a === id}"><span class="iconbox">${ic(i)}</span>
+    return `<button class="opt" style="${id === 'all' ? '' : kvars(kos(id))}" data-act="setkos" data-id="${id}" aria-pressed="${a === id}"><span class="iconbox ${id === 'all' ? '' : 'kc'}">${ic(i)}</span>
       <span class="grow" style="flex:1"><span style="display:block;font-weight:800;font-size:16px">${esc(nama)}</span><span class="sub small">${info}</span></span>${a === id ? ic('ok') : ''}</button>`;
   }).join('');
   sheet(`<h2>Lihat kos yang mana?</h2>${opsi}<a class="btn big line" href="#/lokasi" data-act="tutup">${ic('settings')}Atur lokasi kos</a>`);
@@ -590,7 +609,7 @@ A.simpankeluar = (d) => {
 A.pilih = (d, el) => {
   if (el.disabled) return;
   bacaForm();
-  form[d.k] = d.k === 'periode' ? Number(d.v) : d.v;
+  form[d.k] = d.k === 'periode' || d.k === 'warna' ? Number(d.v) : d.v;
   // Sewa bawaan ikut jangka bayar (3 bulan = 3x harga kamar), kecuali sudah diketik sendiri.
   if (d.k === 'periode' && !form.sewaDiubah && kamar(form.kamarId)) form.sewa = L.hargaKamar(state, kamar(form.kamarId)) * form.periode;
   render(false);
@@ -650,7 +669,7 @@ A.simpankos = (d) => {
   let k = d.id && kos(d.id);
   const pertama = !state.kos.length;
   if (!k) { k = { id: uid() }; state.kos.push(k); }
-  Object.assign(k, { nama: form.nama.trim(), alamat: form.alamat.trim(), harga: form.harga });
+  Object.assign(k, { nama: form.nama.trim(), alamat: form.alamat.trim(), harga: form.harga, warna: Number(form.warna) || 0 });
   const res = L.aturJumlahKamar(state, k.id, form.jumlah, uid);
   if (!res.ok) { save(); return err(`${res.alasan}, jadi jumlah kamar tidak bisa dikurangi sebanyak itu.`); }
   save();
