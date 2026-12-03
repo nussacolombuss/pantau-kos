@@ -82,11 +82,13 @@ const dock = (path) => `<nav class="dock" aria-label="Menu utama">${[
 const kepala = (judul) => `<div class="head"><div><p class="sub">${esc(namaAktif())}</p><h1>${judul}</h1></div>${
   state.kos.length > 1 ? `<button class="btn line" data-act="pilihkos">${ic('swap')}Ganti kos</button>` : ''}</div>`;
 
+const inisial = (n) => (String(n || '?').trim().charAt(0) || '?').toUpperCase();
 function barisTagihan(b) {
   const st = b.status;
   return `<div class="bill">
-    <div class="who"><span class="nm">${esc(b.p.nama)}</span><span class="amt">${L.rp(b.nominal)}</span>
-      <span class="st-${st.kode}">${esc(labelKamar(b.p))}, ${esc(kecil(st.teks))}</span></div>
+    <div class="rowb"><span class="avatar sm av-${st.kode}" aria-hidden="true">${esc(inisial(b.p.nama))}</span>
+      <div class="who"><span class="nm">${esc(b.p.nama)}</span><span class="st-${st.kode}">${esc(labelKamar(b.p))} · ${esc(kecil(st.teks))}</span></div>
+      <span class="amt">${L.rp(b.nominal)}</span></div>
     <div class="btnrow">
       <button class="btn wa" data-act="ingatkan" data-ref="${b.p.id}:${b.k}">${ic('wa')}Ingatkan</button>
       <button class="btn ${st.kode === 'nanti' ? 'soft' : 'primary'}" data-act="bayar" data-ref="${b.p.id}:${b.k}">${ic('check')}Sudah bayar</button>
@@ -97,9 +99,9 @@ function barisTagihan(b) {
 const V = {};
 
 V.mulai = () => `<main class="page">
-  <div style="margin-top:12vh"></div>
-  <h1 style="font-size:34px">Pantau Kos</h1>
-  <p class="hint" style="font-size:17px">Catat siapa yang harus bayar, kamar yang kosong, dan untung tiap bulan. Semua dari satu layar.</p>
+  <div class="welcome"><span class="logo">${ic('house')}</span>
+  <h1>Pantau Kos</h1>
+  <p class="hint lead">Catat siapa yang harus bayar, kamar yang kosong, dan untung tiap bulan. Semua dari satu layar.</p></div>
   ${S.bisaSinkron && akun ? `<div class="note">${ic('check')}<span>Sudah masuk sebagai ${esc(akun.email || akun.nama || '')}. ${S.statusSinkron() === 'jalan' ? 'Belum ada data kos di akun ini.' : 'Data belum tersambung, cek internet.'}</span></div>
   <button class="btn big primary" data-act="tanpaakun">${ic('plus')}Tambah kos pertama</button>
   ${S.statusSinkron() !== 'jalan' ? '<button class="btn big line" data-act="sambungulang">Sambungkan lagi</button>' : ''}` :
@@ -126,6 +128,12 @@ V.beranda = () => {
       state.kos.length > 1 ? `<button class="btn line" data-act="pilihkos">${ic('swap')}Ganti kos</button>` : ''}</div>
     ${state.set.contoh ? `<div class="note due">${ic('info')}<span style="flex:1">Ini data contoh untuk mencoba aplikasi. Semua nama dan angka bukan data asli.</span></div>
       <button class="btn line full" data-act="kosongkan">Hapus data contoh, mulai dari kosong</button>` : ''}
+    <section class="hero">
+      <div class="hero-top"><span class="pill">${r.untung >= 0 ? 'Untung' : 'Sementara rugi'} ${L.namaBulan(L.ym(t)).split(' ')[0]}</span><a class="hero-link" href="#/rekap">Rekap ${ic('right')}</a></div>
+      <div class="big-money">${r.untung < 0 ? '−' : ''}${L.rp(Math.abs(r.untung))}</div>
+      <div class="mini"><div><small>Uang masuk</small><b>${L.rp(r.masuk)}</b></div><div><small>Uang keluar</small><b>${L.rp(r.keluar)}</b></div></div>
+      ${bm.total ? `<p class="hero-note">${ic('wait')}Masih ditunggu ${L.rp(bm.total)}</p>` : ''}
+    </section>
     <section class="card">
       ${harus.length ? `<div><h2>${harus.length} orang harus ditagih</h2><p class="sub">Total ${L.rp(harus.reduce((s, b) => s + b.nominal, 0))} belum dibayar</p></div>
         <div>${harus.map(barisTagihan).join('')}</div>` :
@@ -138,16 +146,6 @@ V.beranda = () => {
         <p class="sub">dari ${rooms.length} kamar</p></div></div>
       ${kosongList.length ? `<div class="chips">${kosongList.slice(0, 8).map((k) => `<button class="chip-room" data-act="kamar" data-id="${k.id}">Kamar ${k.no}${a === 'all' && state.kos.length > 1 ? ' ' + esc(pendek(kos(k.kosId))) : ''}</button>`).join('')}
         ${kosongList.length > 8 ? `<a class="btn ghost" href="#/kamar">+${kosongList.length - 8} lagi</a>` : ''}</div>` : ''}
-    </section>
-    <section class="card">
-      <div><p class="sub">${r.untung >= 0 ? 'Untung' : 'Rugi'} ${L.namaBulan(L.ym(t)).split(' ')[0]}</p>
-        <div class="big-money ${r.untung >= 0 ? 'pos' : 'neg'}">${L.rp(Math.abs(r.untung))}</div></div>
-      <div class="group">
-        <div class="kv"><span class="sub">Uang masuk</span><b>${L.rp(r.masuk)}</b></div>
-        <div class="kv"><span class="sub">Uang keluar</span><b class="neg">${L.rp(r.keluar)}</b></div>
-        ${bm.total ? `<div class="kv"><span class="sub">Masih ditunggu</span><b class="wait">${L.rp(bm.total)}</b></div>` : ''}
-      </div>
-      <a class="btn ghost full" href="#/rekap">Lihat rekap ${ic('right')}</a>
     </section>
   </main>
   <div class="stick"><a class="btn big dark" href="#/catat?jenis=keluar">${ic('plus')}Catat pengeluaran</a></div>`;
@@ -171,8 +169,8 @@ V.tagihan = () => {
     ${minggu.length ? grup('Minggu ini', '', minggu) : ''}
     ${lunas.length ? `<div class="group"><h3 class="paid">Sudah bayar bulan ini (${lunas.length})</h3><div class="card flush">${tampil.map((x) => {
       const p = penghuni(x.penghuniId);
-      return `<div class="bill paid"><div class="who"><span class="nm">${esc(p?.nama || 'Penghuni')}</span><span class="amt">${L.rp(x.nominal)}</span>
-        <span class="st-lunas">${p ? esc(labelKamar(p)) + ', ' : ''}dibayar ${L.fmtTglPendek(x.tanggal)}</span></div>
+      return `<div class="bill paid"><span class="avatar sm av-lunas" aria-hidden="true">${esc(inisial(p?.nama))}</span><div class="who"><span class="nm">${esc(p?.nama || 'Penghuni')}</span>
+        <span class="st-lunas">${p ? esc(labelKamar(p)) + ' · ' : ''}dibayar ${L.fmtTglPendek(x.tanggal)} · ${L.rp(x.nominal)}</span></div>
         <button class="btn line" data-act="ubahbayar" data-id="${x.id}">Ubah</button></div>`;
     }).join('')}</div>
     ${lunas.length > 3 ? `<button class="btn ghost full" data-act="lunasSemua">${ui.lunasSemua ? 'Tampilkan sedikit' : `Lihat semua (${lunas.length})`}</button>` : ''}</div>` : ''}
@@ -260,7 +258,7 @@ V.rekap = () => {
       `<button data-act="rekapkos" data-id="${id}" aria-pressed="${k === id}">${esc(l)}</button>`).join('')}</div>` : ''}
     <div class="month"><button data-act="rekapbulan" data-d="-1" aria-label="Bulan sebelumnya">${ic('left')}</button><span>${L.namaBulan(bulan)}</span>
       <button data-act="rekapbulan" data-d="1" aria-label="Bulan berikutnya" ${ini ? 'disabled' : ''}>${ic('right')}</button></div>
-    <div class="profit ${r.untung < 0 ? 'minus' : ''}"><span style="font-weight:700">${r.untung < 0 ? 'Rugi' : 'Untung'} ${ini ? 'bulan ini' : L.namaBulan(bulan)}, ${esc(nama)}</span>
+    <div class="profit ${r.untung < 0 ? 'minus' : ''}"><span style="font-weight:700">${r.untung < 0 ? (ini ? 'Sementara rugi' : 'Rugi') : 'Untung'} ${ini ? 'bulan ini' : L.namaBulan(bulan)}, ${esc(nama)}</span>
       <span class="big-money">${L.rp(Math.abs(r.untung))}</span><p>Uang masuk ${L.rp(r.masuk)}, uang keluar ${L.rp(r.keluar)}.</p></div>
     ${!r.masuk && !r.keluar ? '<p class="hint">Belum ada catatan uang di bulan ini.</p>' : ''}
     ${k === 'all' && state.kos.length > 1 ? `<div class="card"><h3>Untung per kos</h3>${r.perKos.map((x) =>
@@ -311,7 +309,7 @@ V.penghuni = (q) => {
     <div><p class="sub">${r ? `${esc(kos(r.kosId)?.nama)}, Kamar ${r.no}` : 'Pilih kamarnya di bawah'}</p><h1>${ada ? 'Ubah penghuni' : 'Penghuni baru'}</h1></div>
     ${N.bisaPilihKontak ? `<button class="btn big primary" data-act="kontak">${ic('contact')}Ambil dari kontak HP</button>` : ''}
     ${form.dariKontak ? `<div class="contact"><span class="avatar">${esc((form.nama || '?').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase())}</span>
-      <div class="grow"><div style="font-weight:800;font-size:18px">${esc(form.nama)}</div><div class="sub small">${esc(form.wa || 'Tanpa nomor')}, dari kontak HP</div></div></div>` : ''}
+      <div class="grow"><div style="font-weight:800;font-size:16px">${esc(form.nama)}</div><div class="sub small">${esc(form.wa || 'Tanpa nomor')}, dari kontak HP</div></div></div>` : ''}
     <label class="f">Nama<input class="input" id="nama" value="${esc(form.nama || '')}" autocomplete="off" placeholder="Nama penghuni"></label>
     <label class="f">Nomor WhatsApp (boleh kosong)<input class="input" id="wa" type="tel" inputmode="tel" value="${esc(form.wa || '')}" placeholder="08..."></label>
     ${!q.kamar || ada ? `<label class="f">Kamar<select class="input" id="kamarId"><option value="">Pilih kamar</option>${pilihan.map((k) =>
@@ -446,7 +444,7 @@ function sheet(html) {
 }
 function tutupSheet() { sheetEl?.remove(); sheetEl = null; }
 function tanya(judul, teks, ya, fn, bahaya = true) {
-  sheet(`<h2>${judul}</h2><p class="hint" style="font-size:16px">${teks}</p>
+  sheet(`<h2>${judul}</h2><p class="hint" style="font-size:15px">${teks}</p>
     <button class="btn big ${bahaya ? 'dark' : 'primary'}" data-act="ya">${ya}</button><button class="btn big line" data-act="tutup">Tidak jadi</button>`);
   onYa = fn;
 }
@@ -472,7 +470,7 @@ function sheetPilihKos() {
     const tg = L.tagihanTerbuka(state, t, 0, id).length;
     const info = `${rooms.length} kamar, ${ks ? ks + ' kosong' : 'semua terisi'}${tg ? `, ${tg} harus ditagih` : ''}`;
     return `<button class="opt" data-act="setkos" data-id="${id}" aria-pressed="${a === id}"><span class="iconbox">${ic(i)}</span>
-      <span class="grow" style="flex:1"><span style="display:block;font-weight:800;font-size:18px">${esc(nama)}</span><span class="sub small">${info}</span></span>${a === id ? ic('ok') : ''}</button>`;
+      <span class="grow" style="flex:1"><span style="display:block;font-weight:800;font-size:16px">${esc(nama)}</span><span class="sub small">${info}</span></span>${a === id ? ic('ok') : ''}</button>`;
   }).join('');
   sheet(`<h2>Lihat kos yang mana?</h2>${opsi}<a class="btn big line" href="#/lokasi" data-act="tutup">${ic('settings')}Atur lokasi kos</a>`);
 }
@@ -482,7 +480,7 @@ function sheetIngatkan(ref) {
   if (!b) return;
   const no = L.nomorWA(b.p.wa);
   if (!no) {
-    sheet(`<h2>Nomor WhatsApp ${esc(b.p.nama)} belum ada</h2><p class="hint" style="font-size:16px">Tambahkan nomornya dulu, atau ambil dari kontak HP.</p>
+    sheet(`<h2>Nomor WhatsApp ${esc(b.p.nama)} belum ada</h2><p class="hint" style="font-size:15px">Tambahkan nomornya dulu, atau ambil dari kontak HP.</p>
       <a class="btn big primary" href="#/penghuni?id=${b.p.id}" data-act="tutup">Tambah nomor</a>`);
     return;
   }
@@ -512,7 +510,7 @@ function sheetKamar(id) {
   const t = today();
   const b = L.daftarTagihan({ ...state, penghuni: [p] }, t, L.addDays(t, 400)).find((x) => !x.paid);
   sheet(`<div><h2>${judul}: ${esc(p.nama)}</h2><p class="sub">${L.rp(p.sewa)} tiap ${L.PERIODE[p.periode]}, masuk ${L.fmtTgl(p.masuk)}${p.keluar ? `, keluar ${L.fmtTgl(p.keluar)}` : ""}</p></div>
-    ${b ? `<p class="st-${b.status.kode}" style="font-size:16px;margin:0">Bayar berikutnya: ${esc(kecil(b.status.teks))}</p>` : ''}
+    ${b ? `<p class="st-${b.status.kode}" style="font-size:15px;margin:0">Bayar berikutnya: ${esc(kecil(b.status.teks))}</p>` : ''}
     ${b && b.status.kode !== 'nanti' ? `<button class="btn big primary" data-act="bayar" data-ref="${p.id}:${b.k}">${ic('check')}Sudah bayar</button>` : ''}
     ${b ? `<button class="btn big wa" data-act="ingatkan" data-ref="${p.id}:${b.k}">${ic('wa')}Ingatkan lewat WhatsApp</button>` : ''}
     <a class="btn big line" href="#/penghuni?id=${p.id}" data-act="tutup">Ubah data penghuni</a>
