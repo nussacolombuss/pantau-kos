@@ -12,8 +12,9 @@
   --fix: #6b5a9a; --fix-soft: #eeeaf8;
   --r-s: 10px; --r: 14px; --r-l: 20px;
   --ease: cubic-bezier(.23, 1, .32, 1);
-  --safe-b: env(safe-area-inset-bottom, 0px);
-  --safe-t: env(safe-area-inset-top, 0px);
+  /* Capacitor mengisi --safe-area-inset-* di Android; env() cadangan untuk browser/WebView baru */
+  --safe-b: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --safe-t: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
   color-scheme: light;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }

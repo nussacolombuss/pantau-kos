@@ -44,6 +44,25 @@ jobs:
           if [ -z "$KEYSTORE_BASE64" ]; then echo "::error::Secret KEYSTORE_BASE64 belum diisi. Lihat PANDUAN.md langkah 5."; exit 1; fi
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/pantaukos.p12"
 
+      - name: Periksa pengaturan login Google
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/pantaukos.p12
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          node -e '
+            const j = JSON.parse(require("fs").readFileSync("android/app/google-services.json", "utf8"));
+            const pkg = "id.pantaukos.app";
+            const klien = (j.client || []).find((c) => c.client_info?.android_client_info?.package_name === pkg);
+            if (!klien) { console.log("::error::google-services.json tidak berisi aplikasi " + pkg + ". Daftarkan aplikasi Android dengan nama paket itu di Firebase, unduh ulang file-nya."); process.exit(1); }
+            const oauth = klien.oauth_client || [];
+            if (!oauth.some((o) => o.client_type === 3)) { console.log("::error::google-services.json belum punya OAuth web client (client_type 3), jadi login Google pasti gagal. Nyalakan Authentication, Google, tambahkan sidik jari SHA-1 dan SHA-256 di Project settings, lalu unduh ulang google-services.json dan isi lagi secret GOOGLE_SERVICES_JSON. Lihat PANDUAN.md."); process.exit(1); }
+            require("fs").writeFileSync(process.env.RUNNER_TEMP + "/sha1-terdaftar.txt", oauth.filter((o) => o.client_type === 1).map((o) => (o.android_info?.certificate_hash || "").toLowerCase()).join("\n"));
+          '
+          SHA1=$(keytool -list -v -keystore "$KEYSTORE_FILE" -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD" 2>/dev/null | grep -m1 'SHA1:' | sed 's/.*SHA1: *//' | tr -d ':' | tr 'A-F' 'a-f')
+          if [ -z "$SHA1" ]; then echo "::warning::Sidik jari kunci APK tidak terbaca, pemeriksaan SHA-1 dilewati."
+          elif grep -qi "$SHA1" "$RUNNER_TEMP/sha1-terdaftar.txt"; then echo "SHA-1 kunci APK sudah terdaftar di Firebase."
+          else echo "::warning::SHA-1 kunci APK ($SHA1) belum terdaftar di Firebase, jadi login Google kemungkinan gagal. Tambahkan di Project settings, Your apps, Add fingerprint, lalu unduh ulang google-services.json dan perbarui secret GOOGLE_SERVICES_JSON."; fi
+
       - name: Build APK
         working-directory: android
         env:

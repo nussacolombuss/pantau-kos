@@ -43,9 +43,38 @@ export async function akunSekarang() {
   return user ? { uid: user.uid, email: user.email, nama: user.displayName } : null;
 }
 
-export async function masukGoogle() {
-  const { user } = await FirebaseAuthentication.signInWithGoogle();
+// Ubah error mentah dari plugin/Firebase jadi jenis yang mudah dijelaskan ke pengguna.
+export function jenisError(e) {
+  const t = `${e?.code || ''} ${e?.message || e || ''}`.toLowerCase();
+  if (/cancel|dismiss|12501/.test(t) && !/not set up|developer/.test(t)) return 'batal';
+  if (/permission|insufficient|unauthenticated|7 permission/.test(t)) return 'izin';
+  if (/network|timeout|timed out|unavailable|unable to resolve|offline|failed to connect|\b7:/.test(t)) return 'jaringan';
+  if (/no credential|developer|\b10:|12500|28444|not set up|sha|client|default_web_client_id|invalid.*token|audience/.test(t)) return 'konfigurasi';
+  return 'lain';
+}
+
+function keAkun(user) {
   return user ? { uid: user.uid, email: user.email, nama: user.displayName } : null;
+}
+
+// Cara utama: Credential Manager. Kalau gagal karena pengaturan/HP (bukan karena dibatalkan atau offline),
+// coba sekali lagi dengan cara lama (jendela pilih akun Google biasa).
+export async function masukGoogle() {
+  try {
+    const { user } = await FirebaseAuthentication.signInWithGoogle();
+    return keAkun(user);
+  } catch (e) {
+    const j = jenisError(e);
+    if (j === 'batal' || j === 'jaringan') throw e;
+    console.warn('Masuk Google cara utama gagal, mencoba cara lama', e);
+    try {
+      const { user } = await FirebaseAuthentication.signInWithGoogle({ useCredentialManager: false });
+      return keAkun(user);
+    } catch (e2) {
+      e2.pertama = e;
+      throw e2;
+    }
+  }
 }
 
 export async function keluarAkun() {
@@ -75,10 +104,12 @@ export async function mulai(akun, stateLokal, setBawaan, onRemote) {
   uid = akun.uid;
   const { snapshots } = await FirebaseFirestore.getCollection({ reference: `users/${uid}/items` });
   const server = new Map(snapshots.filter((s) => s.data && !s.data.x).map((s) => [s.id, s.data]));
+  const dihapus = new Set(snapshots.filter((s) => s.data && s.data.x).map((s) => s.id)); // sudah dihapus di HP lain
   const lokal = keItems(stateLokal);
   const ops = [];
   for (const [id, it] of lokal) {
     if (server.has(id)) continue;
+    if (dihapus.has(id)) continue; // jangan hidupkan lagi data yang sudah dihapus di HP lain
     if (id === 'set' && server.size) continue; // pengaturan server menang
     ops.push({ type: 'set', reference: ref(id), data: { t: it.t, j: it.j, u: Date.now() } });
     server.set(id, { t: it.t, j: it.j });
@@ -88,7 +119,9 @@ export async function mulai(akun, stateLokal, setBawaan, onRemote) {
   const gabung = dariItems([...server.values()], setBawaan);
 
   listenerId = await FirebaseFirestore.addCollectionSnapshotListener({ reference: `users/${uid}/items` }, (ev, err) => {
-    if (err || !ev) return;
+    if (err) { status = 'gagal'; return; }
+    if (!ev) return;
+    status = 'jalan';
     const docs = ev.snapshots.filter((s) => s.data);
     const baru = new Map(docs.filter((s) => !s.data.x).map((s) => [s.id, s.data.j]));
     let beda = baru.size !== terakhir.size;
@@ -118,3 +151,8 @@ export async function dorong(state) {
 }
 
 export const sedangSinkron = () => !!uid;
+
+// 'mati' = belum masuk, 'jalan' = sinkron aktif, 'gagal' = sudah masuk tapi sinkron belum tersambung
+let status = 'mati';
+export const statusSinkron = () => status;
+export const setStatus = (s) => { status = s; };

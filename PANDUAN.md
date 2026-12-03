@@ -78,6 +78,21 @@ Push pertama di langkah 2 akan gagal karena secret belum ada. Itu wajar; jalanka
 
 Untuk update: push perubahan ke `main`, tunggu Actions selesai, unduh APK terbaru dan pasang di atas yang lama. Data tidak hilang.
 
+## Kalau login Google gagal
+
+Aplikasi sekarang menampilkan penyebabnya di Menu, Akun Google. Cocokkan dengan daftar ini:
+
+| Pesan di aplikasi | Penyebab | Cara memperbaiki |
+| --- | --- | --- |
+| "Login Google belum diatur dengan benar" | Sidik jari kunci APK belum terdaftar di Firebase, atau `google-services.json` dibuat sebelum login Google dinyalakan | 1) Authentication, Sign-in method, pastikan Google **Enabled**. 2) Project settings, Your apps, tambahkan SHA-1 dan SHA-256 dari `kunci-rahasia/` (kunci yang dipakai untuk menandatangani APK, bukan kunci debug). 3) Unduh ulang `google-services.json`, tempel ke secret `GOOGLE_SERVICES_JSON`, jalankan ulang **Build APK**. |
+| "Akun Google berhasil, tapi database menolak akses" | Aturan Firestore belum di-Publish, atau database belum dibuat | Langkah 3 di atas. Tempel isi `firestore.rules` lalu Publish. |
+| "Tidak ada internet" | HP offline | Nyalakan data atau Wi-Fi. |
+| "Sudah masuk, data belum tersambung" | Login berhasil, tapi sinkron gagal (biasanya internet atau aturan Firestore). Data tetap aman di HP | Tekan **Sambungkan lagi**. Aplikasi juga mencoba sendiri saat dibuka lagi atau internet kembali. |
+
+Langkah **Periksa pengaturan login Google** di GitHub Actions mengecek dua hal ini otomatis saat build: file `google-services.json` harus punya OAuth web client, dan SHA-1 kunci APK harus sudah terdaftar. Kalau salah satunya tidak beres, ada pesan merah (error) atau kuning (peringatan) di log build.
+
+Setelah memperbaiki, pasang APK terbaru lalu coba masuk lagi. Tidak perlu hapus aplikasi.
+
 ---
 
 ## Catatan teknis

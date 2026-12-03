@@ -1,11 +1,9 @@
-import '@fontsource/plus-jakarta-sans/500.css';
-import '@fontsource/plus-jakarta-sans/600.css';
-import '@fontsource/plus-jakarta-sans/700.css';
-import '@fontsource/plus-jakarta-sans/800.css';
+import './fonts.js';
 import './style.css';
 import * as L from './logic.js';
 import * as N from './native.js';
 import * as S from './sync.js';
+import { dataContoh } from './contoh.js';
 import IC from './icons.js';
 
 // ---------- ikon ----------
@@ -23,7 +21,7 @@ const today = () => L.todayISO();
 
 let notifTimer;
 async function save() {
-  await N.simpan(state);
+  try { await N.simpan(state); } catch (e) { console.warn('Gagal menyimpan di perangkat', e); }
   S.dorong(state);
   clearTimeout(notifTimer);
   notifTimer = setTimeout(() => N.jadwalkanNotif(state), 800);
@@ -52,12 +50,27 @@ function cariTagihan(ref) {
 }
 
 // ---------- rute ----------
+// Di Artifact, alamat #/... dan tombol kembali browser tidak bisa dipakai,
+// jadi riwayat halaman disimpan di memori. Di APK dan browser biasa tetap pakai hash.
+const MEMORI = import.meta.env.MODE === 'artifact';
+const TOP = ['beranda', 'tagihan', 'kamar', 'menu'];
+let tumpukan = ['#/beranda'];
+const hashSekarang = () => (MEMORI ? tumpukan[tumpukan.length - 1] : location.hash || '#/beranda');
 function rute() {
-  const [path, q] = (location.hash.slice(2) || 'beranda').split('?');
+  const [path, q] = (hashSekarang().slice(2) || 'beranda').split('?');
   return { path, q: Object.fromEntries(new URLSearchParams(q || '')) };
 }
-const go = (h) => { location.hash = h; };
-const TOP = ['beranda', 'tagihan', 'kamar', 'menu'];
+function go(h) {
+  if (!MEMORI) { location.hash = h; return; }
+  const path = h.slice(2).split('?')[0];
+  if (TOP.includes(path)) tumpukan = [h]; else tumpukan.push(h);
+  tutupSheet(); render();
+}
+function kembali() {
+  if (!MEMORI) { history.back(); return; }
+  if (tumpukan.length > 1) tumpukan.pop(); else tumpukan = ['#/beranda'];
+  tutupSheet(); render();
+}
 let form = {};
 let ui = { rekapBulan: L.ym(today()), rekapKos: 'all', riwayatBulan: L.ym(today()), lunasSemua: false };
 
@@ -87,7 +100,10 @@ V.mulai = () => `<main class="page">
   <div style="margin-top:12vh"></div>
   <h1 style="font-size:34px">Pantau Kos</h1>
   <p class="hint" style="font-size:17px">Catat siapa yang harus bayar, kamar yang kosong, dan untung tiap bulan. Semua dari satu layar.</p>
-  ${S.bisaSinkron ? `<button class="btn big primary" data-act="masuk">${ic('login')}Masuk dengan Google</button>
+  ${S.bisaSinkron && akun ? `<div class="note">${ic('check')}<span>Sudah masuk sebagai ${esc(akun.email || akun.nama || '')}. ${S.statusSinkron() === 'jalan' ? 'Belum ada data kos di akun ini.' : 'Data belum tersambung, cek internet.'}</span></div>
+  <button class="btn big primary" data-act="tanpaakun">${ic('plus')}Tambah kos pertama</button>
+  ${S.statusSinkron() !== 'jalan' ? '<button class="btn big line" data-act="sambungulang">Sambungkan lagi</button>' : ''}` :
+  S.bisaSinkron ? `<button class="btn big primary" data-act="masuk">${ic('login')}Masuk dengan Google</button>
   <p class="hint">Kalau sudah pernah dipakai di HP lain dengan akun yang sama, datanya langsung muncul.</p>
   <button class="btn big line" data-act="tanpaakun">Mulai tanpa akun</button>` :
   `<button class="btn big primary" data-act="tanpaakun">${ic('plus')}Tambah kos pertama</button>`}
@@ -108,6 +124,8 @@ V.beranda = () => {
   return `<main class="page">
     <div class="head"><div><p class="sub">${salam}</p><h1>${esc(namaAktif())}</h1></div>${
       state.kos.length > 1 ? `<button class="btn line" data-act="pilihkos">${ic('swap')}Ganti kos</button>` : ''}</div>
+    ${state.set.contoh ? `<div class="note due">${ic('info')}<span style="flex:1">Ini data contoh untuk mencoba aplikasi. Semua nama dan angka bukan data asli.</span></div>
+      <button class="btn line full" data-act="kosongkan">Hapus data contoh, mulai dari kosong</button>` : ''}
     <section class="card">
       ${harus.length ? `<div><h2>${harus.length} orang harus ditagih</h2><p class="sub">Total ${L.rp(harus.reduce((s, b) => s + b.nominal, 0))} belum dibayar</p></div>
         <div>${harus.map(barisTagihan).join('')}</div>` :
@@ -203,7 +221,7 @@ V.menu = () => {
       ${item('#/jam', 'alarm', 'Jam pengingat', state.set.jam.replace(':', '.'))}${item('#/pesan', 'wa', 'Pesan WhatsApp', '', 'wa')}
       ${item('#/notif', 'battery', 'Notifikasi tidak muncul?')}</div></div>
     <div class="group"><h3>Akun dan data</h3><div class="list">
-      ${item('#/akun', 'login', 'Akun Google', akun ? 'Tersambung' : 'Belum masuk')}${item('#/cadangan', 'cloud', 'Cadangan data')}</div></div>
+      ${item('#/akun', 'login', 'Akun Google', akun ? (S.statusSinkron() === 'jalan' ? 'Tersambung' : 'Perlu dicek') : 'Belum masuk')}${item('#/cadangan', 'cloud', 'Cadangan data')}</div></div>
   </main>`;
 };
 
@@ -382,19 +400,35 @@ V.notif = () => `<main class="page form">${back()}<h1>Notifikasi tidak muncul?</
     <button class="btn line full" data-act="cobanotif">Kirim notifikasi percobaan</button></div>
 </main>`;
 
-V.akun = () => `<main class="page">${back()}<h1>Akun Google</h1>
-  ${!S.bisaSinkron ? '<p class="hint">Masuk dengan Google hanya tersedia di aplikasi Android.</p>' : akun ? `
+const SARAN_ERR = {
+  konfigurasi: 'Login Google di aplikasi ini belum cocok dengan pengaturan Firebase (biasanya sidik jari SHA-1 atau file google-services.json). Khalid perlu memeriksa PANDUAN.md bagian "Kalau login Google gagal".',
+  izin: 'Database menolak akses. Khalid perlu memeriksa aturan Firestore (firestore.rules) sudah di-Publish.',
+  jaringan: 'Internet sedang tidak ada atau lemah.',
+  lain: 'Penyebabnya belum jelas. Coba lagi, kalau tetap gagal kabari Khalid.',
+};
+V.akun = () => {
+  const jalan = S.statusSinkron() === 'jalan';
+  const err = ui.errMasuk;
+  if (!S.bisaSinkron) return `<main class="page">${back()}<h1>Akun Google</h1><p class="hint">Masuk dengan Google hanya tersedia di aplikasi Android.</p></main>`;
+  if (akun && jalan) return `<main class="page">${back()}<h1>Akun Google</h1>
     <div class="card"><div class="okline"><span class="iconbox">${ic('check')}</span><div><h3>Data tersinkron</h3><p class="sub small">${esc(akun.email || akun.nama || '')}</p></div></div>
     <p class="hint">Semua perubahan otomatis tersimpan di akun ini. HP lain yang masuk dengan akun yang sama akan melihat data yang sama. Kalau sedang tidak ada internet, data dikirim begitu tersambung.</p></div>
-    <button class="btn big line" data-act="keluarakun">Keluar dari akun</button>` : `
+    <button class="btn big line" data-act="keluarakun">Keluar dari akun</button></main>`;
+  if (akun) return `<main class="page">${back()}<h1>Akun Google</h1>
+    <div class="card"><div class="okline"><span class="iconbox">${ic('wait')}</span><div><h3>Sudah masuk, data belum tersambung</h3><p class="sub small">${esc(akun.email || akun.nama || '')}</p></div></div>
+    <p class="hint">Data tetap aman di HP ini dan semua fitur tetap jalan. ${esc(SARAN_ERR[ui.errSinkron] || SARAN_ERR.jaringan)}</p>
+    <button class="btn big primary" data-act="sambungulang">Sambungkan lagi</button></div>
+    <button class="btn big line" data-act="keluarakun">Keluar dari akun</button></main>`;
+  return `<main class="page">${back()}<h1>Akun Google</h1>
+    ${err && err.jenis !== 'batal' ? `<div class="note due">${ic('info')}<span>${esc(PESAN_MASUK[err.jenis])}${err.jenis === 'konfigurasi' || err.jenis === 'lain' ? ' Keterangan untuk Khalid: ' + esc(err.detail) : ''}</span></div>` : ''}
     <div class="card"><h3>Belum masuk</h3><p class="hint">Masuk dengan Google supaya data aman kalau HP hilang atau ganti HP, dan bisa dibuka di HP lain.</p>
-    <button class="btn big primary" data-act="masuk">${ic('login')}Masuk dengan Google</button></div>`}
-</main>`;
+    <button class="btn big primary" data-act="masuk">${ic('login')}Masuk dengan Google</button></div></main>`;
+};
 
 V.cadangan = () => `<main class="page">${back()}<h1>Cadangan data</h1>
   <div class="note">${ic('info')}<span>${akun ? 'Data sudah tersimpan otomatis di akun Google ' + esc(akun.email || '') + '.' : 'Belum masuk akun Google, jadi data hanya ada di HP ini. Masuk lewat Menu, Akun Google, supaya aman.'}</span></div>
-  <div class="card"><h3>Simpan salinan</h3><p class="hint">Buat file cadangan, lalu simpan ke Google Drive atau kirim ke WhatsApp sendiri.</p>
-    <button class="btn primary full" data-act="ekspor">${ic('cloud')}Simpan cadangan</button></div>
+  ${MEMORI ? '' : `<div class="card"><h3>Simpan salinan</h3><p class="hint">Buat file cadangan, lalu simpan ke Google Drive atau kirim ke WhatsApp sendiri.</p>
+    <button class="btn primary full" data-act="ekspor">${ic('cloud')}Simpan cadangan</button></div>`}
   <div class="card"><h3>Pulihkan dari file</h3><p class="hint">Data di HP ini akan diganti dengan isi file cadangan.</p>
     <label class="btn line full">Pilih file cadangan<input type="file" id="impor" accept="application/json,.json" hidden></label></div>
 </main>`;
@@ -460,7 +494,7 @@ function sheetIngatkan(ref) {
   sheet(`<div><h2>Ingatkan ${esc(b.p.nama)}</h2><p class="sub">Ke WhatsApp ${esc(b.p.wa)}</p></div>
     <div class="bubble">${esc(pesan)}</div>
     <a class="btn line" href="#/pesan" data-act="tutup">${ic('pencil')}Ubah pesan</a>
-    <button class="btn big wa-solid" data-act="bukawa" data-no="${no}" data-pesan="${esc(pesan)}">${ic('wa')}Buka WhatsApp</button>
+    <a class="btn big wa-solid" data-act="bukawa" target="_blank" rel="noopener" href="https://wa.me/${no}?text=${encodeURIComponent(pesan)}" data-no="${no}" data-pesan="${esc(pesan)}">${ic('wa')}Buka WhatsApp</a>
     <p class="hint" style="text-align:center">Pesan terkirim setelah Ibu tekan kirim di WhatsApp.</p>`);
 }
 
@@ -498,13 +532,16 @@ function sheetUbahBayar(trxId) {
 
 // ---------- aksi ----------
 const A = {};
-A.back = () => history.back();
+A.back = () => kembali();
 A.tutup = () => tutupSheet();
 A.ya = () => { const f = onYa; onYa = null; tutupSheet(); f?.(); };
 A.pilihkos = sheetPilihKos;
 A.setkos = (d) => { state.set.kosAktif = d.id; save(); tutupSheet(); render(); };
 A.ingatkan = (d) => sheetIngatkan(d.ref);
-A.bukawa = (d) => { N.bukaWA(d.no, d.pesan); tutupSheet(); };
+A.bukawa = (d, el, e) => {
+  if (N.isNative) { e.preventDefault(); N.bukaWA(d.no, d.pesan); }
+  setTimeout(tutupSheet, 100);
+};
 A.kamar = (d) => sheetKamar(d.id);
 A.lunasSemua = () => { ui.lunasSemua = !ui.lunasSemua; render(); };
 A.bayar = (d) => {
@@ -568,7 +605,7 @@ A.simpancatat = (d) => {
   if (!form.kosId) return err('Pilih kosnya.');
   state.trx.push({ id: uid(), jenis: d.jenis, kategori: form.kategori, nominal: form.nominal, tanggal: form.tanggal || today(), kosId: form.kosId, catatan: form.catatan || '' });
   const n = form.nominal;
-  save(); history.back();
+  save(); kembali();
   toast(`${d.jenis === 'keluar' ? 'Pengeluaran' : 'Uang masuk'} ${L.rp(n)} disimpan.`);
 };
 A.kontak = async () => {
@@ -593,7 +630,7 @@ A.simpanpenghuni = (d) => {
   if (d.id) {
     const p = penghuni(d.id);
     Object.assign(p, { nama: form.nama.trim(), wa: form.wa || '', kamarId: r.id, kosId: r.kosId, sewa: form.sewa });
-    save(); history.back(); toast('Data penghuni disimpan.');
+    save(); kembali(); toast('Data penghuni disimpan.');
     return;
   }
   if (L.penghuniDi(state, r.id)) return err('Kamar ini sudah ada penghuninya.');
@@ -604,7 +641,7 @@ A.simpanpenghuni = (d) => {
     const due = L.jatuhTempo(p, p.mulaiK);
     state.trx.push({ id: uid(), jenis: 'masuk', kategori: 'Sewa', nominal: p.sewa, tanggal: due <= today() ? due : today(), kosId: p.kosId, penghuniId: p.id, k: p.mulaiK });
   }
-  save(); history.back(); toast(`${p.nama} masuk ke Kamar ${r.no}.`);
+  save(); kembali(); toast(`${p.nama} masuk ke Kamar ${r.no}.`);
 };
 A.jumlah = (d) => { bacaForm(); form.jumlah = Math.max(0, Math.min(200, form.jumlah + Number(d.d))); render(false); };
 A.simpankos = (d) => {
@@ -619,7 +656,7 @@ A.simpankos = (d) => {
   const res = L.aturJumlahKamar(state, k.id, form.jumlah, uid);
   if (!res.ok) { save(); return err(`${res.alasan}, jadi jumlah kamar tidak bisa dikurangi sebanyak itu.`); }
   save();
-  if (pertama) { go('#/beranda'); N.izinNotif(); } else history.back();
+  if (pertama) { go('#/beranda'); N.izinNotif(); } else kembali();
   toast(`${k.nama} disimpan, ${L.kamarKos(state, k.id).length} kamar.`);
 };
 A.hapuskos = (d) => {
@@ -646,31 +683,62 @@ A.trx = (d) => {
     toast('Catatan dihapus.', { label: 'Urungkan', fn: () => { state.trx.push(x); save(); render(); } });
   });
 };
-A.simpanjam = () => { state.set.jam = document.getElementById('jam').value || '08:00'; save(); history.back(); toast(`Pengingat muncul jam ${state.set.jam.replace(':', '.')}.`); };
+A.simpanjam = () => { state.set.jam = document.getElementById('jam').value || '08:00'; save(); kembali(); toast(`Pengingat muncul jam ${state.set.jam.replace(':', '.')}.`); };
 A.cobanotif = async () => {
   const r = await N.cobaNotif();
   toast({ web: 'Notifikasi hanya bisa dicoba di aplikasi Android.', ditolak: 'Izin notifikasi belum diberikan.', ok: 'Tunggu sekitar 10 detik.' }[r]);
 };
 A.izinnotif = async () => { const s = await N.izinNotif(); toast(s === 'granted' ? 'Notifikasi sudah diizinkan.' : 'Izin ditolak. Buka Setelan HP untuk mengizinkan.'); if (s === 'granted') N.jadwalkanNotif(state); };
-A.simpanpesan = () => { state.set.pesan = document.getElementById('pesan').value.trim() || L.PESAN_BAWAAN; save(); history.back(); toast('Pesan disimpan.'); };
+A.simpanpesan = () => { state.set.pesan = document.getElementById('pesan').value.trim() || L.PESAN_BAWAAN; save(); kembali(); toast('Pesan disimpan.'); };
 A.pesanbawaan = () => { document.getElementById('pesan').value = L.PESAN_BAWAAN; perbaruiContoh(); };
 A.ekspor = async () => { try { await N.bagikanCadangan(state); } catch { toast('Cadangan batal disimpan.'); } };
 A.tanpaakun = () => go('#/kos');
-A.masuk = async () => {
+A.kosongkan = () => tanya('Hapus data contoh?', 'Semua kos, penghuni, dan catatan uang contoh dihapus. Setelah itu tambah kos pertamamu sendiri.', 'Ya, hapus', () => {
+  state = kosong(); save(); go('#/beranda'); toast('Data contoh dihapus.');
+});
+const PESAN_MASUK = {
+  batal: 'Masuk dibatalkan. Tekan tombol lagi kalau mau masuk.',
+  jaringan: 'Tidak ada internet. Nyalakan data atau Wi-Fi lalu coba lagi.',
+  konfigurasi: 'Login Google belum diatur dengan benar di aplikasi ini. Kabari Khalid.',
+  izin: 'Akun Google berhasil, tapi database menolak akses. Kabari Khalid.',
+  lain: 'Gagal masuk Google. Coba lagi sebentar lagi.',
+};
+let sedangMasuk = false;
+A.masuk = async (d, el) => {
+  if (sedangMasuk) return;
+  sedangMasuk = true;
+  const teks = el?.innerHTML;
+  if (el) { el.disabled = true; el.textContent = 'Sedang masuk...'; }
+  const pulih = () => { sedangMasuk = false; if (el && el.isConnected) { el.disabled = false; el.innerHTML = teks; } };
+  let a;
   try {
-    const a = await S.masukGoogle();
-    if (!a) return;
-    akun = a;
-    await mulaiSinkron();
-    toast('Masuk sebagai ' + (a.email || a.nama) + '. Data tersinkron.');
-    render();
+    a = await S.masukGoogle();
   } catch (e) {
     console.warn(e);
-    toast('Gagal masuk Google. Cek internet lalu coba lagi.');
+    pulih();
+    ui.errMasuk = { jenis: S.jenisError(e), detail: String(e?.message || e).slice(0, 200) };
+    toast(PESAN_MASUK[ui.errMasuk.jenis]);
+    if (rute().path === 'akun') render(false);
+    return;
   }
+  pulih();
+  if (!a) return;
+  akun = a;
+  ui.errMasuk = null;
+  S.setStatus('gagal');
+  const ok = await mulaiSinkron(true);
+  toast(ok ? 'Masuk sebagai ' + (a.email || a.nama) + '. Data tersinkron.' : 'Sudah masuk, tapi data belum tersambung. Coba lagi di Menu, Akun Google.');
+  render(false);
+};
+A.sambungulang = async (d, el) => {
+  if (el) { el.disabled = true; el.textContent = 'Menyambungkan...'; }
+  const ok = await mulaiSinkron(true);
+  toast(ok ? 'Data tersinkron.' : 'Belum bisa tersambung. Cek internet lalu coba lagi.');
+  render(false);
 };
 A.keluarakun = () => tanya('Keluar dari akun?', 'Data tetap ada di HP ini, tapi tidak tersinkron lagi sampai Ibu masuk lagi.', 'Ya, keluar', async () => {
-  await S.keluarAkun(); akun = null; render(); toast('Sudah keluar dari akun.');
+  try { await S.keluarAkun(); } catch (e) { console.warn(e); }
+  akun = null; S.setStatus('mati'); ui.errMasuk = null; render(); toast('Sudah keluar dari akun.');
 });
 
 function perbaruiContoh() {
@@ -699,7 +767,7 @@ const app = document.getElementById('app');
 let ruteLalu = '';
 function render(scrollTop = true) {
   const { path, q } = rute();
-  const kunci = location.hash;
+  const kunci = hashSekarang();
   if (kunci !== ruteLalu) { form = {}; ruteLalu = kunci; } else scrollTop = false;
   const view = V[path] || V.beranda;
   const y = window.scrollY;
@@ -736,44 +804,66 @@ app.addEventListener('change', async (e) => {
   }
 });
 document.addEventListener('click', (e) => {
+  const link = e.target.closest('a[href^="#/"]');
+  if (link && MEMORI) { e.preventDefault(); tutupSheet(); go(link.getAttribute('href')); return; }
   const el = e.target.closest('[data-act]');
   if (!el || !A[el.dataset.act]) return;
   if (el.tagName !== 'A') e.preventDefault();
   if (el.tagName === 'A' && el.dataset.act === 'tutup') { tutupSheet(); return; }
-  A[el.dataset.act](el.dataset, el);
+  A[el.dataset.act](el.dataset, el, e);
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheetEl) tutupSheet(); });
-window.addEventListener('hashchange', () => { tutupSheet(); render(); });
+if (!MEMORI) window.addEventListener('hashchange', () => { tutupSheet(); render(); });
 
 N.saatTombolKembali(() => {
   if (sheetEl) return tutupSheet();
   const { path } = rute();
   if (path === 'beranda' || !state.kos.length) return N.keluarAplikasi();
   if (TOP.includes(path)) return go('#/beranda');
-  history.back();
+  kembali();
 });
 N.saatNotifDiketuk((ref) => {
   go('#/tagihan');
   if (ref && ref.includes(':')) setTimeout(() => sheetIngatkan(ref), 300);
 });
 
-async function mulaiSinkron() {
-  if (!akun) return;
-  state = await S.mulai(akun, state, SET_BAWAAN, (baru) => {
-    state = baru;
-    N.simpan(state);
-    if (!sheetEl && !document.querySelector('.page.form')) render(false);
-  });
-  await N.simpan(state);
-  N.jadwalkanNotif(state);
+// Mengembalikan true kalau sinkron berjalan. Tidak melempar error: gagal sinkron tidak boleh merusak aplikasi.
+async function mulaiSinkron(tampilkanError = false) {
+  if (!akun) return false;
+  try {
+    state = await S.mulai(akun, state, SET_BAWAAN, (baru) => {
+      state = baru;
+      N.simpan(state);
+      S.setStatus('jalan');
+      if (!sheetEl && !document.querySelector('.page.form')) render(false);
+    });
+    S.setStatus('jalan');
+    await N.simpan(state);
+    N.jadwalkanNotif(state);
+    return true;
+  } catch (e) {
+    console.warn('Sinkron gagal', e);
+    S.setStatus('gagal');
+    if (tampilkanError) ui.errSinkron = S.jenisError(e);
+    return false;
+  }
 }
 
 (async function awal() {
-  const tersimpan = await N.muat();
+  let tersimpan = null;
+  try { tersimpan = await N.muat(); } catch (e) { console.warn('Penyimpanan tidak bisa dibaca', e); }
+  if (!tersimpan && MEMORI) { state = dataContoh(today(), SET_BAWAAN); save(); }
   if (tersimpan) state = { ...kosong(), ...tersimpan, set: { ...SET_BAWAAN, ...tersimpan.set } };
   render();
   if (S.bisaSinkron) {
     try { akun = await S.akunSekarang(); if (akun) { await mulaiSinkron(); render(false); } } catch (e) { console.warn(e); }
+    // Coba sambung lagi kalau aplikasi dibuka kembali atau internet kembali.
+    const cobaLagi = async () => {
+      if (!akun) { try { akun = await S.akunSekarang(); } catch { /* abaikan */ } }
+      if (akun && S.statusSinkron() !== 'jalan' && (await mulaiSinkron())) render(false);
+    };
+    N.saatAplikasiAktif(cobaLagi);
+    window.addEventListener('online', cobaLagi);
   }
   N.jadwalkanNotif(state);
 })();

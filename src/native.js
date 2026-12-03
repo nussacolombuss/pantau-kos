@@ -116,4 +116,9 @@ export function saatTombolKembali(cb) {
   if (!isNative) return;
   App.addListener('backButton', cb);
 }
+// Dipanggil tiap aplikasi kembali dibuka dari latar belakang.
+export function saatAplikasiAktif(cb) {
+  if (!isNative) return;
+  App.addListener('resume', cb);
+}
 export const keluarAplikasi = () => isNative && App.exitApp();
