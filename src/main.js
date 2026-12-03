@@ -312,13 +312,17 @@ V.penghuni = (q) => {
     else if (q.kamar) form.sewa = L.hargaKamar(state, kamar(q.kamar));
   }
   const r = kamar(form.kamarId);
+  // Jangka bayar yang boleh dipilih mengikuti kos dari kamar yang dipilih.
+  const izin = r ? L.periodeKos(state, r.kosId) : L.SEMUA_PERIODE;
+  const daftarPeriode = ada && !izin.includes(Number(form.periode)) ? [...izin, Number(form.periode)].sort((x, y) => x - y) : izin;
+  if (!ada && !izin.includes(Number(form.periode))) { form.periode = izin[0]; if (r && !form.sewaDiubah) form.sewa = L.hargaPeriode(state, r, form.periode); }
   const pilihan = state.kamar.filter((k) => !k.perbaikan && (k.id === form.kamarId || L.statusKamar(state, k) === 'kosong'))
     .sort((x, y) => (x.kosId === y.kosId ? x.no - y.no : pendek(kos(x.kosId)).localeCompare(pendek(kos(y.kosId)))));
   const p = { masuk: form.masuk, periode: Number(form.periode) };
   const k0 = L.periodeAwal(p, today());
   const due0 = L.jatuhTempo(p, k0);
   const lalu = form.masuk < today();
-  const normal = r ? L.hargaKamar(state, r) * Number(form.periode) : 0;
+  const normal = r ? L.hargaPeriode(state, r, form.periode) : 0;
   return `<main class="page form">
     ${back()}
     <div><p class="sub">${r ? `${esc(kos(r.kosId)?.nama)}, Kamar ${r.no}` : 'Pilih kamarnya di bawah'}</p><h1>${ada ? 'Ubah penghuni' : 'Penghuni baru'}</h1></div>
@@ -330,8 +334,9 @@ V.penghuni = (q) => {
     ${!q.kamar || ada ? `<label class="f">Kamar<select class="input" id="kamarId"><option value="">Pilih kamar</option>${pilihan.map((k) =>
       `<option value="${k.id}" ${k.id === form.kamarId ? 'selected' : ''}>${state.kos.length > 1 ? esc(pendek(kos(k.kosId))) + ', ' : ''}Kamar ${k.no}</option>`).join('')}</select></label>` : ''}
     <label class="f">Mulai masuk<input class="input" type="date" id="masuk" value="${form.masuk}" ${ada ? 'disabled' : ''}></label>
-    <div class="group"><h3>Bayar tiap</h3><div class="tiles two">${Object.entries(L.PERIODE).map(([v, l]) =>
+    <div class="group"><h3>Bayar tiap</h3><div class="tiles two">${daftarPeriode.map((v) => [v, L.PERIODE[v]]).map(([v, l]) =>
       `<button class="tile short" data-act="pilih" data-k="periode" data-v="${v}" aria-pressed="${Number(form.periode) === Number(v)}" ${ada ? 'disabled' : ''}>${Number(form.periode) === Number(v) ? ic('check') : ''}${l}</button>`).join('')}</div>
+      ${!ada && r && izin.length < L.SEMUA_PERIODE.length ? `<p class="hint">${esc(kos(r.kosId)?.nama || 'Kos ini')} ${izin.length === 1 ? `hanya menerima bayar tiap ${L.PERIODE[izin[0]]}` : `tidak punya opsi ${L.SEMUA_PERIODE.filter((v) => !izin.includes(v)).map((v) => L.PERIODE[v]).join(' dan ')}`}.</p>` : ''}
       ${ada ? '<p class="hint">Tanggal masuk dan jangka bayar tidak bisa diubah supaya riwayat bayar tetap benar. Kalau salah, catat penghuni keluar lalu masukkan lagi.</p>' : ''}</div>
     <div class="group"><label class="f">Sewa tiap ${L.PERIODE[form.periode]}<input class="input" id="sewa" inputmode="numeric" value="${form.sewa ? L.rp(form.sewa) : ''}" placeholder="Rp0"></label>
       ${normal ? `<p class="hint" id="diskon">${infoDiskon(form.sewa, normal, Number(form.periode))}</p>` : ''}</div>
@@ -362,7 +367,7 @@ V['penghuni-list'] = () => {
 V.lokasi = () => `<main class="page">${back()}<h1>Lokasi kos</h1>
   <p class="hint">Ketuk Ubah untuk ganti nama, alamat, atau jumlah kamar.</p>
   ${state.kos.map((k) => `<div class="card kcard" style="flex-direction:row;align-items:center;${kvars(k)}"><div class="grow" style="flex:1"><h3 class="kh"><i class="kdot big"></i>${esc(k.nama)}</h3>
-    <p class="sub small">${L.kamarKos(state, k.id).length} kamar, ${L.rp(k.harga)} per bulan${k.alamat ? '<br>' + esc(k.alamat) : ''}</p></div>
+    <p class="sub small">${L.kamarKos(state, k.id).length} kamar, ${L.rp(k.harga)} per ${L.namaSatuan(L.satuanHarga(state, k.id))}${L.periodeKos(state, k.id).length < 4 ? ', bayar tiap ' + L.periodeKos(state, k.id).map((v) => L.PERIODE[v]).join(' / ') : ''}${k.alamat ? '<br>' + esc(k.alamat) : ''}</p></div>
     <a class="btn soft" href="#/kos?id=${k.id}">Ubah</a></div>`).join('')}
   <a class="btn big line" href="#/kos">${ic('plus')}Tambah lokasi kos</a>
   ${state.kos.length < 3 ? `<p class="hint">Punya ${state.kos.length === 1 ? 'kos lain' : 'satu kos lagi'}? Tambahkan di sini. Tiap kos otomatis dapat warna sendiri, dan warnanya bisa diganti lewat tombol Ubah.</p>` : ''}
@@ -371,7 +376,7 @@ V.lokasi = () => `<main class="page">${back()}<h1>Lokasi kos</h1>
 V.kos = (q) => {
   const ada = q.id && kos(q.id);
   if (!form._init) {
-    form = { _init: 1, nama: ada?.nama || '', alamat: ada?.alamat || '', harga: ada?.harga || '', jumlah: ada ? L.kamarKos(state, ada.id).length : 10, warna: ada ? wIdx(ada) : state.kos.length % WARNA.length };
+    form = { _init: 1, nama: ada?.nama || '', alamat: ada?.alamat || '', harga: ada?.harga || '', jumlah: ada ? L.kamarKos(state, ada.id).length : 10, periode: ada ? L.periodeKos(state, ada.id) : [...L.SEMUA_PERIODE], warna: ada ? wIdx(ada) : state.kos.length % WARNA.length };
   }
   const beda = ada ? L.kamarKos(state, ada.id).filter((k) => k.harga).length : 0;
   return `<main class="page form">${back()}
@@ -384,7 +389,10 @@ V.kos = (q) => {
     <div class="group"><h3>Warna kos</h3>
       <div class="swatches" role="group" aria-label="Warna kos">${WARNA.map((w, i) => `<button class="sw" style="--kc:${w[1]}" data-act="pilih" data-k="warna" data-v="${i}" aria-pressed="${Number(form.warna) === i}" aria-label="${w[0]}"><span class="swc">${Number(form.warna) === i ? ic('check') : ''}</span><span class="swn">${w[0]}</span></button>`).join('')}</div>
       <p class="hint">Warna ini dipakai di kamar, tagihan, dan daftar kos, supaya tiap kos mudah dibedakan.</p></div>
-    <label class="f">Harga sewa per bulan<input class="input" id="harga" inputmode="numeric" value="${form.harga ? L.rp(form.harga) : ''}" placeholder="Rp0"></label>
+    <div class="group"><h3>Jangka bayar yang tersedia</h3>
+      <div class="tiles two">${L.SEMUA_PERIODE.map((v) => `<button type="button" class="tile short" data-act="periodekos" data-v="${v}" aria-pressed="${form.periode.includes(v)}">${form.periode.includes(v) ? ic('check') : ''}${L.PERIODE[v]}</button>`).join('')}</div>
+      <p class="hint">Matikan yang tidak ada di kos ini. Misalnya kos yang tidak punya opsi bulanan: hanya nyalakan 6 bulan (dan 1 tahun kalau ada). Penghuni baru di kos ini hanya bisa memilih jangka yang dinyalakan.</p></div>
+    <label class="f">Harga sewa per ${L.namaSatuan(Math.min(...form.periode))}<input class="input" id="harga" inputmode="numeric" value="${form.harga ? L.rp(form.harga) : ''}" placeholder="Rp0"></label>
     ${ada ? `<p class="hint">${beda ? `${beda} kamar punya harga sendiri. ` : ''}Harga per kamar bisa diubah dengan mengetuk kamarnya di halaman Kamar.</p>` : ''}
     <p class="err" id="err" hidden></p>
   </main>
@@ -520,7 +528,7 @@ function sheetKamar(id) {
   if (!r) return;
   const s = L.statusKamar(state, r), p = L.penghuniDi(state, r.id), k = kos(r.kosId);
   const judul = `Kamar ${r.no}${state.kos.length > 1 ? ' ' + esc(pendek(k)) : ''}`;
-  if (s === 'kosong') return sheet(`<div><h2>${judul} kosong</h2><p class="sub">Sewa ${L.rp(L.hargaKamar(state, r))} per bulan</p></div>
+  if (s === 'kosong') return sheet(`<div><h2>${judul} kosong</h2><p class="sub">Sewa ${L.rp(L.hargaKamar(state, r))} per ${L.namaSatuan(L.satuanHarga(state, r.kosId))}</p></div>
     <a class="btn big primary" href="#/penghuni?kamar=${r.id}" data-act="tutup">${ic('userplus')}Ada penghuni baru</a>
     <button class="btn big ghost" data-act="perbaikan" data-id="${r.id}" data-v="1">${ic('wrench')}Kamar sedang diperbaiki</button>
     <button class="btn big line" data-act="hargakamar" data-id="${r.id}">Ubah harga kamar ini</button>`);
@@ -590,7 +598,7 @@ A.perbaikan = (d) => { const r = kamar(d.id); r.perbaikan = d.v === '1'; save();
 A.hargakamar = (d) => {
   const r = kamar(d.id);
   sheet(`<h2>Harga Kamar ${r.no}</h2><p class="hint">Kosongkan untuk ikut harga kos (${L.rp(kos(r.kosId).harga)}).</p>
-    <label class="f">Harga per bulan<input class="input" id="s-harga" inputmode="numeric" value="${r.harga ? L.rp(r.harga) : ''}" placeholder="${L.rp(kos(r.kosId).harga)}"></label>
+    <label class="f">Harga per ${L.namaSatuan(L.satuanHarga(state, r.kosId))}<input class="input" id="s-harga" inputmode="numeric" value="${r.harga ? L.rp(r.harga) : ''}" placeholder="${L.rp(kos(r.kosId).harga)}"></label>
     <button class="btn big primary" data-act="simpanhargakamar" data-id="${r.id}">Simpan</button>`);
 };
 A.simpanhargakamar = (d) => { kamar(d.id).harga = L.angka(document.getElementById('s-harga').value); save(); tutupSheet(); render(); toast('Harga kamar disimpan.'); };
@@ -611,7 +619,7 @@ A.pilih = (d, el) => {
   bacaForm();
   form[d.k] = d.k === 'periode' || d.k === 'warna' ? Number(d.v) : d.v;
   // Sewa bawaan ikut jangka bayar (3 bulan = 3x harga kamar), kecuali sudah diketik sendiri.
-  if (d.k === 'periode' && !form.sewaDiubah && kamar(form.kamarId)) form.sewa = L.hargaKamar(state, kamar(form.kamarId)) * form.periode;
+  if (d.k === 'periode' && !form.sewaDiubah && kamar(form.kamarId)) form.sewa = L.hargaPeriode(state, kamar(form.kamarId), form.periode);
   render(false);
 };
 A.simpancatat = (d) => {
@@ -660,16 +668,30 @@ A.simpanpenghuni = (d) => {
   }
   save(); kembali(); toast(`${p.nama} masuk ke Kamar ${r.no}.`);
 };
+A.periodekos = (d) => {
+  bacaForm();
+  const v = Number(d.v), a = form.periode;
+  const baru = a.includes(v) ? a.filter((x) => x !== v) : [...a, v].sort((x, y) => x - y);
+  if (!baru.length) return toast('Pilih minimal satu jangka bayar.');
+  // Harga yang sudah diisi ikut disesuaikan ke jangka terpendek yang baru (mis. 1.000.000 per bulan jadi 6.000.000 per 6 bulan).
+  const lama = Math.min(...a), kini = Math.min(...baru);
+  if (form.harga && lama !== kini) form.harga = Math.round((form.harga * kini) / lama);
+  form.periode = baru;
+  render(false);
+};
 A.jumlah = (d) => { bacaForm(); form.jumlah = Math.max(0, Math.min(200, form.jumlah + Number(d.d))); render(false); };
 A.simpankos = (d) => {
   bacaForm();
   const err = (m) => { const e = document.getElementById('err'); e.textContent = m; e.hidden = false; };
   if (!form.nama.trim()) return err('Isi dulu nama kosnya.');
-  if (!form.harga) return err('Isi harga sewa per bulan.');
+  if (!form.harga) return err(`Isi harga sewa per ${L.namaSatuan(Math.min(...form.periode))}.`);
   let k = d.id && kos(d.id);
   const pertama = !state.kos.length;
   if (!k) { k = { id: uid() }; state.kos.push(k); }
-  Object.assign(k, { nama: form.nama.trim(), alamat: form.alamat.trim(), harga: form.harga, warna: Number(form.warna) || 0 });
+  // Harga khusus per kamar ikut disesuaikan kalau satuan harga kos berubah.
+  const satuanLama = d.id ? L.satuanHarga(state, k.id) : 1, satuanBaru = Math.min(...form.periode);
+  if (d.id && satuanLama !== satuanBaru) state.kamar.filter((r) => r.kosId === k.id && r.harga).forEach((r) => { r.harga = Math.round((r.harga * satuanBaru) / satuanLama); });
+  Object.assign(k, { nama: form.nama.trim(), alamat: form.alamat.trim(), harga: form.harga, hargaPer: Math.min(...form.periode), periode: [...form.periode], warna: Number(form.warna) || 0 });
   const res = L.aturJumlahKamar(state, k.id, form.jumlah, uid);
   if (!res.ok) { save(); return err(`${res.alasan}, jadi jumlah kamar tidak bisa dikurangi sebanyak itu.`); }
   save();
@@ -797,9 +819,19 @@ app.addEventListener('input', (e) => {
   if (el.id === 'sewa') {
     form.sewaDiubah = true;
     const d = document.getElementById('diskon'), r = kamar(form.kamarId);
-    if (d && r) d.innerHTML = infoDiskon(L.angka(el.value), L.hargaKamar(state, r) * Number(form.periode), Number(form.periode));
+    if (d && r) d.innerHTML = infoDiskon(L.angka(el.value), L.hargaPeriode(state, r, form.periode), Number(form.periode));
   }
-  if (el.id === 'kamarId') { form.kamarId = el.value; if (!form.sewaDiubah && kamar(el.value)) { form.sewa = L.hargaKamar(state, kamar(el.value)) * form.periode; const s = document.getElementById('sewa'); if (s) s.value = L.rp(form.sewa); } }
+  if (el.id === 'kamarId') {
+    bacaForm();
+    form.kamarId = el.value;
+    const r = kamar(el.value);
+    if (r) {
+      const izin = L.periodeKos(state, r.kosId);
+      if (!izin.includes(Number(form.periode))) form.periode = izin[0];
+      if (!form.sewaDiubah) form.sewa = L.hargaPeriode(state, r, form.periode);
+    }
+    render(false); // pilihan jangka bayar bisa berbeda tiap kos
+  }
   if (['nominal', 'sewa', 'harga'].includes(el.id)) {
     const n = L.angka(el.value);
     el.value = n ? L.rp(n) : '';
@@ -839,9 +871,12 @@ N.saatTombolKembali(() => {
   if (TOP.includes(path)) return go('#/beranda');
   kembali();
 });
+// Notifikasi diketuk saat aplikasi baru dibuka: tunggu data selesai dimuat dulu, baru tampilkan pengingatnya.
+let dataSiap = false, notifTertunda = null;
 N.saatNotifDiketuk((ref) => {
   go('#/tagihan');
-  if (ref && ref.includes(':')) setTimeout(() => sheetIngatkan(ref), 300);
+  if (!ref || !ref.includes(':')) return;
+  if (dataSiap) setTimeout(() => sheetIngatkan(ref), 300); else notifTertunda = ref;
 });
 
 // Mengembalikan true kalau sinkron berjalan. Tidak melempar error: gagal sinkron tidak boleh merusak aplikasi.
@@ -872,6 +907,8 @@ async function mulaiSinkron(tampilkanError = false) {
   if (!tersimpan && MEMORI) { state = dataContoh(today(), SET_BAWAAN); save(); }
   if (tersimpan) state = { ...kosong(), ...tersimpan, set: { ...SET_BAWAAN, ...tersimpan.set } };
   render();
+  dataSiap = true;
+  if (notifTertunda) { const r = notifTertunda; notifTertunda = null; setTimeout(() => sheetIngatkan(r), 300); }
   if (S.bisaSinkron) {
     try { akun = await S.akunSekarang(); if (akun) { await mulaiSinkron(); render(false); } } catch (e) { console.warn(e); }
     // Coba sambung lagi kalau aplikasi dibuka kembali atau internet kembali.

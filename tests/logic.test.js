@@ -109,3 +109,18 @@ test('kamar baru kosong mulai tanggal keluar, bukan saat dicatat', () => {
   assert.ok(L.penghuniDi(s, 'r1', '2026-11-16'));
   assert.equal(L.penghuniDi(s, 'r1', '2026-11-20'), undefined);
 });
+
+test('kos tanpa opsi bulanan: jangka bayar dan harga mengikuti pengaturan kos', () => {
+  const s = base();
+  // kos lama tanpa pengaturan: semua jangka, harga per bulan
+  assert.deepEqual(L.periodeKos(s, 'k1'), [1, 3, 6, 12]);
+  const r = s.kamar.find((x) => x.kosId === 'k1');
+  assert.equal(L.hargaPeriode(s, r, 3), L.hargaKamar(s, r) * 3);
+  // kos yang hanya punya 6 bulan dan 1 tahun, harga ditulis per 6 bulan
+  const k = s.kos.find((x) => x.id === 'k1');
+  Object.assign(k, { periode: [12, 6], hargaPer: 6, harga: 6000000 });
+  r.harga = 0;
+  assert.deepEqual(L.periodeKos(s, 'k1'), [6, 12]);
+  assert.equal(L.hargaPeriode(s, r, 6), 6000000);
+  assert.equal(L.hargaPeriode(s, r, 12), 12000000);
+});

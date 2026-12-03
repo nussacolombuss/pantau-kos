@@ -125,6 +125,20 @@ export function hargaKamar(state, kamar) {
   if (kamar.harga) return kamar.harga;
   return state.kos.find((k) => k.id === kamar.kosId)?.harga || 0;
 }
+// Jangka bayar yang tersedia di satu kos (misalnya kos yang tidak punya opsi bulanan: hanya 6 bulan dan 1 tahun).
+// Kos lama tanpa pengaturan ini tetap menawarkan semua jangka.
+export const SEMUA_PERIODE = [1, 3, 6, 12];
+export function periodeKos(state, kosId) {
+  const k = state.kos.find((x) => x.id === kosId);
+  const a = [...new Set((k?.periode || []).map(Number).filter((v) => PERIODE[v]))].sort((x, y) => x - y);
+  return a.length ? a : SEMUA_PERIODE;
+}
+// Harga kos/kamar dihitung untuk berapa bulan (bawaan 1 bulan). Kos tanpa opsi bulanan memakai jangka terpendeknya.
+export const satuanHarga = (state, kosId) => Number(state.kos.find((x) => x.id === kosId)?.hargaPer) || 1;
+export const namaSatuan = (n) => (Number(n) === 1 ? 'bulan' : PERIODE[n]);
+export function hargaPeriode(state, kamar, periode) {
+  return Math.round((hargaKamar(state, kamar) * Number(periode)) / satuanHarga(state, kamar.kosId));
+}
 export function kamarKos(state, kosId) {
   return state.kamar.filter((k) => kosId === 'all' || k.kosId === kosId).sort((a, b) => a.no - b.no);
 }

@@ -83,9 +83,17 @@ export async function pilihKontak() {
 
 // ---------- tautan keluar (WhatsApp) ----------
 export async function bukaWA(nomor, pesan) {
-  const url = `https://wa.me/${nomor}?text=${encodeURIComponent(pesan)}`;
-  if (isNative) await AppLauncher.openUrl({ url });
-  else window.open(url, '_blank');
+  const teks = encodeURIComponent(pesan);
+  if (isNative) {
+    // Langsung ke aplikasi WhatsApp (obrolan dengan nomor itu); kalau tidak bisa, pakai tautan wa.me.
+    try {
+      const r = await AppLauncher.openUrl({ url: `whatsapp://send?phone=${nomor}&text=${teks}` });
+      if (r?.completed) return;
+    } catch { /* lanjut ke cadangan */ }
+    await AppLauncher.openUrl({ url: `https://wa.me/${nomor}?text=${teks}` });
+    return;
+  }
+  window.open(`https://wa.me/${nomor}?text=${teks}`, '_blank');
 }
 
 export async function cobaNotif() {
