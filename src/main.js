@@ -200,6 +200,13 @@ V.kamar = () => {
   const hitung = (s) => rooms.filter((r) => L.statusKamar(state, r) === s).length;
   const t = today();
   const open = L.tagihanTerbuka(state, t, 0, a);
+  const tempo = (p) => {
+    const b = L.daftarTagihan({ ...state, penghuni: [p] }, t, L.addDays(t, 400)).find((x) => !x.paid);
+    // Tahun ikut ditulis kalau bukan tahun ini (penyewa 6 bulan atau 1 tahun), supaya tidak terbaca sebagai hari ini.
+    // Tanpa kata "Tempo" untuk kasus ini supaya muat di kamar yang sempit.
+    const tahunIni = b?.due.slice(0, 4) === t.slice(0, 4);
+    return b ? `<span class="tempo st-${b.status.kode}">${tahunIni ? 'Tempo ' + L.fmtTglPendek(b.due) : L.fmtTglPendek(b.due) + '/' + b.due.slice(2, 4)}</span>` : '';
+  };
   const tanda = (r) => {
     const p = L.penghuniDi(state, r.id);
     const b = p && open.find((x) => x.p.id === p.id);
@@ -214,10 +221,11 @@ V.kamar = () => {
         ${list.length ? `<div class="denah">${list.map((r) => {
           const s = L.statusKamar(state, r), p = L.penghuniDi(state, r.id);
           return `<button class="pintu ${s}" data-act="kamar" data-id="${r.id}"><span class="no">${r.no}${tanda(r)}</span>
-            <span class="who">${s === 'kosong' ? 'Kosong' : s === 'perbaikan' ? ic('wrench') : esc(p.nama.split(' ')[0])}</span></button>`;
+            <span class="meta"><span class="who">${s === 'kosong' ? 'Kosong' : s === 'perbaikan' ? ic('wrench') : esc(p.nama.split(' ')[0])}</span>${s === 'terisi' && p ? tempo(p) : ''}</span></button>`;
         }).join('')}</div>` : `<p class="hint">Belum ada kamar. <a href="#/kos?id=${k.id}">Atur jumlah kamar</a></p>`}</div>`;
     }).join('')}
     <div class="dotkey"><span><i class="dot telat"></i>Telat bayar</span><span><i class="dot hariini"></i>Bayar hari ini</span></div>
+    <p class="hint">Tempo = tanggal bayar berikutnya.</p>
   </main>`;
 };
 
@@ -757,7 +765,7 @@ A.masuk = async (d, el) => {
     pulih();
     ui.errMasuk = { jenis: S.jenisError(e), detail: String(e?.message || e).slice(0, 200) };
     toast(PESAN_MASUK[ui.errMasuk.jenis]);
-    if (rute().path === 'akun') render(false);
+    if (rute().path === 'akun') renderAman();
     return;
   }
   pulih();
@@ -810,8 +818,21 @@ function render(scrollTop = true) {
   if (kunci !== ruteLalu) { form = {}; ruteLalu = kunci; } else scrollTop = false;
   const view = V[path] || V.beranda;
   const y = window.scrollY;
-  app.innerHTML = view(q) + (TOP.includes(path) && state.kos.length ? dock(path) : '');
+  const html = view(q) + (TOP.includes(path) && state.kos.length ? dock(path) : '');
+  // Halaman yang sama dan isinya tidak berubah: jangan gambar ulang. Menggambar ulang
+  // saat jari sedang menggulir memutus gulir dan menghapus teks yang sedang diketik.
+  if (!scrollTop && html === htmlLalu && app.firstElementChild) return;
+  htmlLalu = html;
+  app.innerHTML = html;
   window.scrollTo(0, scrollTop ? 0 : y);
+}
+// Gambar ulang dari proses latar (sinkron, aplikasi dibuka lagi): tunggu sampai jari berhenti menggulir.
+let htmlLalu = '', gulirAkhir = 0, tundaT = 0;
+for (const ev of ['touchstart', 'touchmove', 'scroll']) window.addEventListener(ev, () => { gulirAkhir = Date.now(); }, { passive: true, capture: true });
+function renderAman() {
+  clearTimeout(tundaT);
+  if (Date.now() - gulirAkhir < 700) { tundaT = setTimeout(renderAman, 500); return; }
+  render(false);
 }
 
 app.addEventListener('input', (e) => {
@@ -852,6 +873,52 @@ app.addEventListener('change', async (e) => {
     e.target.value = '';
   }
 });
+// ---------- keyboard: kolom selalu terlihat, ada bilah "Selesai" untuk menutup keyboard ----------
+const KB_TEKS = 'input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=date]):not([type=time]):not([type=hidden]), textarea';
+const kbBar = document.createElement('div');
+kbBar.className = 'kbbar hidden';
+kbBar.innerHTML = '<div class="kbtxt"><span class="kbl"></span><b class="kbv"></b></div><button type="button" class="btn primary" data-act="tutupkb">Selesai</button>';
+document.body.appendChild(kbBar);
+// Menyentuh bilah tidak boleh memindahkan fokus, kalau tidak keyboard menutup sebelum tombolnya terpencet.
+kbBar.addEventListener('pointerdown', (e) => e.preventDefault());
+const kbAktif = () => (document.activeElement?.matches?.(KB_TEKS) ? document.activeElement : null);
+function kbIsi() {
+  const el = kbAktif();
+  if (!el) return;
+  kbBar.querySelector('.kbl').textContent = (el.closest('label.f')?.firstChild?.textContent || el.getAttribute('placeholder') || '').trim();
+  kbBar.querySelector('.kbv').textContent = el.value || '…';
+}
+function kbTampak() {
+  const el = kbAktif();
+  if (!el) return;
+  try { el.scrollIntoView({ block: 'center', behavior: 'auto' }); } catch { /* abaikan */ }
+}
+document.addEventListener('focusin', (e) => {
+  if (!e.target.matches?.(KB_TEKS)) return;
+  if (e.target.tagName === 'INPUT' && !e.target.hasAttribute('enterkeyhint')) e.target.setAttribute('enterkeyhint', 'done');
+  document.documentElement.classList.add('kb-open');
+  kbBar.classList.remove('hidden');
+  kbIsi();
+  // Keyboard butuh sekitar 0,3 detik untuk naik dan mengecilkan layar; gulir ke kolomnya sesudah itu.
+  setTimeout(kbTampak, 120); setTimeout(kbTampak, 450);
+});
+document.addEventListener('focusout', () => setTimeout(() => {
+  if (kbAktif()) return;
+  document.documentElement.classList.remove('kb-open');
+  kbBar.classList.add('hidden');
+}, 80));
+document.addEventListener('input', kbIsi);
+window.addEventListener('resize', () => { if (kbAktif()) setTimeout(kbTampak, 60); });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.matches?.(KB_TEKS) && e.target.tagName !== 'TEXTAREA') { e.preventDefault(); e.target.blur(); }
+});
+// Mengetuk bagian layar yang bukan kolom ketik juga menutup keyboard.
+document.addEventListener('click', (e) => {
+  const el = kbAktif();
+  if (el && !e.target.closest('input, textarea, select, label, .kbbar')) el.blur();
+});
+A.tutupkb = () => document.activeElement?.blur();
+
 document.addEventListener('click', (e) => {
   const link = e.target.closest('a[href^="#/"]');
   if (link && MEMORI) { e.preventDefault(); tutupSheet(); go(link.getAttribute('href')); return; }
@@ -887,7 +954,7 @@ async function mulaiSinkron(tampilkanError = false) {
       state = baru;
       N.simpan(state);
       S.setStatus('jalan');
-      if (!sheetEl && !document.querySelector('.page.form')) render(false);
+      if (!sheetEl && !document.querySelector('.page.form')) renderAman();
     });
     S.setStatus('jalan');
     await N.simpan(state);
@@ -910,11 +977,11 @@ async function mulaiSinkron(tampilkanError = false) {
   dataSiap = true;
   if (notifTertunda) { const r = notifTertunda; notifTertunda = null; setTimeout(() => sheetIngatkan(r), 300); }
   if (S.bisaSinkron) {
-    try { akun = await S.akunSekarang(); if (akun) { await mulaiSinkron(); render(false); } } catch (e) { console.warn(e); }
+    try { akun = await S.akunSekarang(); if (akun) { await mulaiSinkron(); renderAman(); } } catch (e) { console.warn(e); }
     // Coba sambung lagi kalau aplikasi dibuka kembali atau internet kembali.
     const cobaLagi = async () => {
       if (!akun) { try { akun = await S.akunSekarang(); } catch { /* abaikan */ } }
-      if (akun && S.statusSinkron() !== 'jalan' && (await mulaiSinkron())) render(false);
+      if (akun && S.statusSinkron() !== 'jalan' && (await mulaiSinkron())) renderAman();
     };
     N.saatAplikasiAktif(cobaLagi);
     window.addEventListener('online', cobaLagi);

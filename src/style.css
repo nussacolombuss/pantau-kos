@@ -141,8 +141,8 @@ h3 { font-size: 16px; font-weight: 800; margin: 0; }
 .lg-kosong { background: transparent; color: var(--ink); border: 1.5px dashed var(--line2); }
 .lg-terisi { background: #eceef2; color: var(--ink); border: 1.5px solid var(--line2); }
 .lg-perbaikan { background: var(--fix-soft); color: var(--fix); border: 1px solid var(--fix); }
-.denah { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.pintu { min-height: 70px; padding: 9px 10px; border-radius: 14px 14px 6px 6px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); display: flex; flex-direction: column; justify-content: space-between; text-align: left; min-width: 0; }
+.denah { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pintu { min-height: 84px; padding: 9px 10px; border-radius: 14px 14px 6px 6px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); display: flex; flex-direction: column; justify-content: space-between; text-align: left; min-width: 0; }
 .pintu .no { font-size: 19px; font-weight: 800; line-height: 1; display: flex; justify-content: space-between; align-items: center; }
 .pintu .who { font-size: 13px; font-weight: 700; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pintu { border-top: 4px solid var(--kc, var(--line)); }
@@ -253,3 +253,24 @@ html.lenis,html.lenis body{height:auto}
 .sw .swc svg.i { width: 16px; height: 16px; stroke-width: 3; }
 .sw[aria-pressed='true'] { background: var(--surface); border: 2px solid var(--kc); }
 
+
+/* kamar: nomor, nama, dan tanggal bayar berikutnya */
+.pintu .meta { display: flex; flex-direction: column; gap: 1px; min-width: 0; width: 100%; }
+.pintu .tempo { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pintu .tempo.st-nanti { color: var(--kci, var(--muted)); font-weight: 600; }
+.pintu .no { font-size: 20px; }
+
+/* HP: tanpa smooth scroll buatan, scroll selalu bawaan dan tidak pernah terkunci */
+@media (pointer: coarse) { html.lenis-stopped, .lenis-stopped { overflow: visible !important; } }
+.pintu { padding: 9px 8px; }
+.pintu .tempo { font-size: 12.5px; letter-spacing: -.01em; }
+
+/* keyboard terbuka: bilah Selesai di atas keyboard, navigasi disembunyikan supaya layar lega */
+.kbbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 80; display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: var(--surface); border-top: 1px solid var(--line2); box-shadow: 0 -6px 18px #14181f14; }
+.kbbar .kbtxt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.kbbar .kbl { font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kbbar .kbv { font-size: 18px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kbbar .btn { min-height: 44px; padding: 0 22px; }
+html.kb-open .dock, html.kb-open .stick, html.kb-open .bottom, html.kb-open .toast { display: none; }
+html.kb-open .page { padding-bottom: 88px; }
+html.kb-open .sheet { padding-bottom: 84px; }
