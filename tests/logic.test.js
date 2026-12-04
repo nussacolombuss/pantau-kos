@@ -124,3 +124,9 @@ test('kos tanpa opsi bulanan: jangka bayar dan harga mengikuti pengaturan kos', 
   assert.equal(L.hargaPeriode(s, r, 6), 6000000);
   assert.equal(L.hargaPeriode(s, r, 12), 12000000);
 });
+
+test('fmtTglBulan: nama bulan singkat, tahun hanya kalau bukan tahun ini', () => {
+  assert.equal(L.fmtTglBulan('2026-12-24', '2026-12-04'), '24 Des');
+  assert.equal(L.fmtTglBulan('2027-08-04', '2026-12-04'), '4 Agu 2027');
+  assert.equal(L.fmtTglBulan('2026-05-01'), '1 Mei');
+});

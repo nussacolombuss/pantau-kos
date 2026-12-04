@@ -202,10 +202,10 @@ V.kamar = () => {
   const open = L.tagihanTerbuka(state, t, 0, a);
   const tempo = (p) => {
     const b = L.daftarTagihan({ ...state, penghuni: [p] }, t, L.addDays(t, 400)).find((x) => !x.paid);
-    // Tahun ikut ditulis kalau bukan tahun ini (penyewa 6 bulan atau 1 tahun), supaya tidak terbaca sebagai hari ini.
-    // Tanpa kata "Tempo" untuk kasus ini supaya muat di kamar yang sempit.
+    // Nama bulan disingkat supaya muat di kamar yang sempit. Tahun ikut ditulis kalau bukan tahun ini
+    // (penyewa 6 bulan atau 1 tahun), dan kata "Tempo" dibuang untuk kasus itu supaya tetap muat.
     const tahunIni = b?.due.slice(0, 4) === t.slice(0, 4);
-    return b ? `<span class="tempo st-${b.status.kode}">${tahunIni ? 'Tempo ' + L.fmtTglPendek(b.due) : L.fmtTglPendek(b.due) + '/' + b.due.slice(2, 4)}</span>` : '';
+    return b ? `<span class="tempo st-${b.status.kode}">${tahunIni ? 'Tempo ' : ''}${L.fmtTglBulan(b.due, t)}</span>` : '';
   };
   const tanda = (r) => {
     const p = L.penghuniDi(state, r.id);

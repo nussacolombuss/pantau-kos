@@ -41,6 +41,12 @@ export function addMonthsClamp(s, n, anchorDay) {
 export const ym = (s) => s.slice(0, 7);
 export function fmtTgl(s) { const [y, m, d] = parts(s); return `${pad(d)}/${pad(m)}/${y}`; }
 export function fmtTglPendek(s) { const [, m, d] = parts(s); return `${pad(d)}/${pad(m)}`; }
+const BULAN_PENDEK = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+// 24 Des (tahun ikut ditulis kalau bukan tahun ini: 4 Agu 2027)
+export function fmtTglBulan(s, today) {
+  const [y, m, d] = parts(s);
+  return `${d} ${BULAN_PENDEK[m - 1]}${today && Number(today.slice(0, 4)) !== y ? ' ' + y : ''}`;
+}
 export function namaHari(s) { const [y, m, d] = parts(s); return HARI[new Date(y, m - 1, d).getDay()]; }
 export function namaBulan(ymStr) { const [y, m] = ymStr.split('-').map(Number); return `${BULAN[m - 1]} ${y}`; }
 export function addMonthsYM(ymStr, n) { return ym(addMonthsClamp(ymStr + '-01', n, 1)); }
